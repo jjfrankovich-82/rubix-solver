@@ -1,0 +1,431 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Megaminx Video Solver</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px;
+    }
+    .topbar h1 { margin: 0; font-size: 1.25rem; }
+    .topbar p { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .badge {
+      background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 6px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;
+    }
+    .grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .card h2 { margin: 0; font-size: 1.05rem; }
+    .hint { margin: 0; color: var(--muted); font-size: 0.86rem; line-height: 1.45; }
+    video, canvas.stage {
+      width: 100%; aspect-ratio: 16 / 10; object-fit: contain;
+      background: #020617; border-radius: 10px; border: 1px solid var(--border);
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, input[type="file"], select {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 9px; padding: 8px 12px; font-size: 0.88rem; cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #06121f; border: none; font-weight: 700; }
+    button.ok { background: var(--ok); color: #052e16; border: none; font-weight: 700; }
+    .palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+    .swatch {
+      display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px;
+      border: 2px solid transparent; background: var(--panel-2); font-size: 0.78rem;
+    }
+    .swatch.active { border-color: #fff; box-shadow: 0 0 0 1px var(--accent); }
+    .dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.35); flex: 0 0 auto; }
+    .faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+    @media (max-width: 640px) { .faces { grid-template-columns: repeat(3, 1fr); } }
+    .face-box {
+      background: #020617; border: 1px solid var(--border); border-radius: 10px; padding: 8px;
+      display: flex; flex-direction: column; gap: 6px; font-size: 0.76rem;
+    }
+    .face-box.active { border-color: var(--accent); }
+    .face-top { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+    .stickers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+    .sticker { height: 14px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.18); cursor: pointer; }
+    .sticker.center { outline: 2px solid #fff; }
+    .thumbs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+    .thumb { position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); cursor: pointer; }
+    .thumb img { width: 100%; height: 48px; object-fit: cover; display: block; }
+    .thumb span {
+      position: absolute; bottom: 0; left: 0; right: 0; background: rgba(2,6,23,0.82);
+      font-size: 0.65rem; text-align: center; padding: 1px 0;
+    }
+    .moves {
+      display: flex; flex-wrap: wrap; gap: 6px; background: #020617; border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px; min-height: 64px; max-height: 180px; overflow: auto;
+    }
+    .move {
+      padding: 4px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.82rem;
+    }
+    .move.current { background: var(--accent); color: #06121f; font-weight: 700; border-color: var(--accent); }
+    .move.done { opacity: 0.5; }
+    .status { font-size: 0.86rem; padding: 10px 12px; border-radius: 9px; background: #020617; border: 1px solid var(--border); }
+    .status.ok { border-color: rgba(34,197,94,0.5); color: #86efac; }
+    .status.warn { border-color: rgba(245,158,11,0.5); color: #fcd34d; }
+    .status.err { border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <h1>Megaminx Video-to-Solve Studio</h1>
+        <p>Load or record a video, pause on each face, click stickers on the frozen frame to auto-match colors (LAB), validate the 12-face net, and step through moves.</p>
+      </div>
+      <div class="badge">12 Faces · 50 Pieces · Guided CV</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>1. Video & Frame Sampler</h2>
+        <video id="video" controls playsinline></video>
+        <div class="controls">
+          <input id="videoFile" type="file" accept="video/*" />
+          <button id="camStart">Camera</button>
+          <button id="camStop">Stop Cam</button>
+          <button id="grabFrame" class="primary">Freeze Frame</button>
+        </div>
+
+        <p class="hint">
+          <strong>Click-to-sample:</strong> After freezing a frame, click any sticker on the canvas below to sample its RGB pixel and auto-assign the closest Megaminx color (or paint manually with the palette).
+        </p>
+        <canvas id="frameCanvas" class="stage" width="800" height="500"></canvas>
+        <div class="controls">
+          <label for="faceSelect">Target face:</label>
+          <select id="faceSelect"></select>
+          <button id="autoFillFace">Fill Face w/ Active Color</button>
+          <button id="saveSnap">Save Snapshot</button>
+        </div>
+        <div id="thumbs" class="thumbs"></div>
+      </div>
+
+      <div class="card">
+        <h2>2. 12-Face Net & Palette</h2>
+        <div id="palette" class="palette"></div>
+        <div class="controls">
+          <button id="scrambleNet">Randomize Demo Net</button>
+          <button id="resetNet">Reset Solved Net</button>
+          <button id="validateNet" class="ok">Validate Counts</button>
+        </div>
+        <div id="status" class="status">Ready. Standard Megaminx pairs: White/Gray, Red/Orange, Blue/Sky, Green/Lime, Yellow/Cream, Purple/Pink.</div>
+        <div id="faces" class="faces"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Solver Queue & Playback</h2>
+      <div class="controls">
+        <button id="generatePlan" class="primary">Generate Solve Plan</button>
+        <button id="prevMove">Prev</button>
+        <button id="nextMove">Next</button>
+        <button id="playToggle">Auto-Play</button>
+        <button id="clearPlan">Clear</button>
+        <span id="progress" class="hint">Move 0 / 0</span>
+      </div>
+      <div id="moves" class="moves"></div>
+      <p class="hint">
+        <strong>Solver hook:</strong> <code>solveMegaminxState(state)</code> currently emits a 7-step beginner-method checklist &amp; reference sequences from the tutorial so you can test playback immediately. Connect a Web Worker/WASM Kociemba-style/Megaminx search engine inside <code>solveMegaminxState</code> for exact scramble-specific solutions.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const FACES = ["U", "F", "R", "L", "BL", "BR", "D", "B", "DR", "DL", "DBR", "DBL"];
+    const COLORS = [
+      { id: "W", name: "White",  hex: "#f8fafc" },
+      { id: "GY", name: "Gray",  hex: "#64748b" },
+      { id: "R", name: "Red",     hex: "#ef4444" },
+      { id: "O", name: "Orange",  hex: "#f97316" },
+      { id: "B", name: "Blue",    hex: "#2563eb" },
+      { id: "S", name: "Sky",     hex: "#38bdf8" },
+      { id: "G", name: "Green",   hex: "#16a34a" },
+      { id: "LM", name: "Lime",    hex: "#a3e635" },
+      { id: "Y", name: "Yellow",  hex: "#facc15" },
+      { id: "CM", name: "Cream",   hex: "#fef08a" },
+      { id: "P", name: "Purple",  hex: "#8b5cf6" },
+      { id: "PK", name: "Pink",    hex: "#f472b6" },
+    ];
+
+    // 11 stickers per face (5 outer edges + 5 outer corners + 1 center) for quick net editing
+    const state = Object.fromEntries(FACES.map((f, i) => [f, Array(11).fill(COLORS[i].id)]));
+    let activeColorId = COLORS[0].id;
+    let activeFace = FACES[0];
+    let snapshots = [];
+    let moveQueue = [];
+    let moveIndex = 0;
+    let playTimer = null;
+    let stream = null;
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("frameCanvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const paletteEl = document.getElementById("palette");
+    const facesEl = document.getElementById("faces");
+    const faceSelect = document.getElementById("faceSelect");
+    const thumbsEl = document.getElementById("thumbs");
+    const statusEl = document.getElementById("status");
+    const movesEl = document.getElementById("moves");
+    const progressEl = document.getElementById("progress");
+
+    function hexToRgb(hex) {
+      const n = parseInt(hex.slice(1), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    function rgbToLab(r, g, b) {
+      let [rr, gg, bb] = [r, g, b].map(v => {
+        v /= 255;
+        return v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92;
+      });
+      const x = (rr * 0.4124 + gg * 0.3576 + bb * 0.1805) / 0.95047;
+      const y = (rr * 0.2126 + gg * 0.7152 + bb * 0.0722) / 1.00000;
+      const z = (rr * 0.0193 + gg * 0.1192 + bb * 0.9505) / 1.08883;
+      const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+      return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
+    }
+    const COLOR_LABS = COLORS.map(c => ({ ...c, lab: rgbToLab(...hexToRgb(c.hex)) }));
+    function nearestColor(r, g, b) {
+      const [L, a, b2] = rgbToLab(r, g, b);
+      let best = COLOR_LABS[0], bestDist = Infinity;
+      for (const c of COLOR_LABS) {
+        const d = (L - c.lab[0]) ** 2 + (a - c.lab[1]) ** 2 + (b2 - c.lab[2]) ** 2;
+        if (d < bestDist) { bestDist = d; best = c; }
+      }
+      return best;
+    }
+
+    function setStatus(msg, kind = "") {
+      statusEl.className = "status " + kind;
+      statusEl.textContent = msg;
+    }
+
+    function renderPalette() {
+      paletteEl.innerHTML = "";
+      COLORS.forEach(c => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "swatch" + (c.id === activeColorId ? " active" : "");
+        btn.innerHTML = `<span class="dot" style="background:${c.hex}"></span><span>${c.name}</span>`;
+        btn.onclick = () => { activeColorId = c.id; renderPalette(); };
+        paletteEl.appendChild(btn);
+      });
+    }
+
+    function renderFaces() {
+      faceSelect.innerHTML = FACES.map(f => `<option value="${f}" ${f === activeFace ? "selected" : ""}>Face ${f}</option>`).join("");
+      facesEl.innerHTML = "";
+      FACES.forEach(f => {
+        const box = document.createElement("div");
+        box.className = "face-box" + (f === activeFace ? " active" : "");
+        const top = document.createElement("div");
+        top.className = "face-top";
+        top.innerHTML = `<span>${f}</span><span>${state[f][10]}</span>`;
+        top.style.cursor = "pointer";
+        top.onclick = () => { activeFace = f; renderFaces(); };
+        const grid = document.createElement("div");
+        grid.className = "stickers";
+        state[f].forEach((cid, idx) => {
+          const c = COLORS.find(x => x.id === cid) || COLORS[0];
+          const s = document.createElement("div");
+          s.className = "sticker" + (idx === 10 ? " center" : "");
+          s.style.background = c.hex;
+          s.title = `${f}[${idx}] = ${c.name}`;
+          s.onclick = () => { state[f][idx] = activeColorId; activeFace = f; renderFaces(); };
+          grid.appendChild(s);
+        });
+        box.append(top, grid);
+        facesEl.appendChild(box);
+      });
+    }
+
+    function renderThumbs() {
+      thumbsEl.innerHTML = "";
+      snapshots.forEach((snap, i) => {
+        const d = document.createElement("div");
+        d.className = "thumb";
+        d.innerHTML = `<img src="${snap.url}" alt="${snap.face}" /><span>#${i + 1} ${snap.face}</span>`;
+        d.onclick = () => {
+          const img = new Image();
+          img.onload = () => { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(img, 0, 0, canvas.width, canvas.height); };
+          img.src = snap.url;
+          activeFace = snap.face;
+          renderFaces();
+        };
+        thumbsEl.appendChild(d);
+      });
+    }
+
+    function renderMoves() {
+      movesEl.innerHTML = "";
+      moveQueue.forEach((m, i) => {
+        const el = document.createElement("span");
+        el.className = "move" + (i === moveIndex ? " current" : i < moveIndex ? " done" : "");
+        el.textContent = m;
+        el.onclick = () => { stopPlay(); moveIndex = i; renderMoves(); };
+        movesEl.appendChild(el);
+      });
+      progressEl.textContent = `Move ${Math.min(moveIndex + (moveQueue.length ? 1 : 0), moveQueue.length)} / ${moveQueue.length}`;
+    }
+
+    function stopPlay() {
+      clearInterval(playTimer);
+      playTimer = null;
+      document.getElementById("playToggle").textContent = "Auto-Play";
+    }
+
+    // Video & camera controls
+    document.getElementById("videoFile").addEventListener("change", e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+      video.srcObject = null;
+      video.src = URL.createObjectURL(file);
+      video.play().catch(() => {});
+      setStatus(`Loaded video: ${file.name}`, "ok");
+    });
+
+    document.getElementById("camStart").addEventListener("click", async () => {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        video.src = "";
+        video.srcObject = stream;
+        await video.play();
+        setStatus("Camera active. Pause or aim at a face and click Freeze Frame.", "ok");
+      } catch (err) {
+        setStatus("Camera unavailable: " + err.message, "err");
+      }
+    });
+
+    document.getElementById("camStop").addEventListener("click", () => {
+      if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+      video.srcObject = null;
+      setStatus("Camera stopped.");
+    });
+
+    document.getElementById("grabFrame").addEventListener("click", () => {
+      if (!video.videoWidth || !video.videoHeight) {
+        setStatus("Start camera or upload a video first.", "warn");
+        return;
+      }
+      canvas.width = 800;
+      canvas.height = 500;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      setStatus(`Froze frame at ${Number(video.currentTime || 0).toFixed(2)}s. Click stickers on the canvas to sample colors.`, "ok");
+    });
+
+    canvas.addEventListener("click", e => {
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((e.clientX - rect.left) * (canvas.width / rect.width));
+      const y = Math.floor((e.clientY - rect.top) * (canvas.height / rect.height));
+      const patch = ctx.getImageData(Math.max(0, x - 3), Math.max(0, y - 3), 7, 7).data;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let i = 0; i < patch.length; i += 4) { r += patch[i]; g += patch[i + 1]; b += patch[i + 2]; n++; }
+      const matched = nearestColor(r / n, g / n, b / n);
+      activeColorId = matched.id;
+      renderPalette();
+      setStatus(`Sampled RGB(${Math.round(r/n)}, ${Math.round(g/n)}, ${Math.round(b/n)}) → ${matched.name}. Click a sticker on face ${activeFace} or use Fill Face.`, "ok");
+    });
+
+    faceSelect.addEventListener("change", () => { activeFace = faceSelect.value; renderFaces(); });
+    document.getElementById("autoFillFace").addEventListener("click", () => {
+      state[activeFace] = Array(11).fill(activeColorId);
+      renderFaces();
+    });
+    document.getElementById("saveSnap").addEventListener("click", () => {
+      snapshots.push({ face: activeFace, url: canvas.toDataURL("image/jpeg", 0.75) });
+      renderThumbs();
+      setStatus(`Saved snapshot #${snapshots.length} for face ${activeFace}.`, "ok");
+    });
+
+    document.getElementById("resetNet").addEventListener("click", () => {
+      FACES.forEach((f, i) => { state[f] = Array(11).fill(COLORS[i].id); });
+      renderFaces();
+      setStatus("Reset all 12 faces to solved state.", "ok");
+    });
+
+    document.getElementById("scrambleNet").addEventListener("click", () => {
+      const pool = COLORS.flatMap(c => Array(11).fill(c.id));
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      FACES.forEach((f, i) => { state[f] = pool.slice(i * 11, (i + 1) * 11); });
+      renderFaces();
+      setStatus("Loaded randomized demo net (for UI testing only).", "warn");
+    });
+
+    document.getElementById("validateNet").addEventListener("click", () => {
+      const counts = Object.fromEntries(COLORS.map(c => [c.id, 0]));
+      FACES.forEach(f => state[f].forEach(cid => counts[cid]++));
+      const bad = COLORS.filter(c => counts[c.id] !== 11).map(c => `${c.name}:${counts[c.id]}`);
+      if (!bad.length) setStatus("Valid 12-face counts: every color appears 11 times.", "ok");
+      else setStatus("Count mismatch (expected 11 each): " + bad.join(", "), "warn");
+    });
+
+    // Solver hook (replace with a real 50-piece Megaminx search engine for exact scrambles)
+    function solveMegaminxState(netState) {
+      return [
+        "[Step 1: White Star]",
+        "[Step 2: First Layer]", "R'", "DR'", "R", "DR",
+        "[Step 3: Middle R1]", "DR", "DL", "F2", "DL'", "DR'",
+        "[Step 3: Middle R4]", "R", "U", "R'", "U'",
+        "[Step 4: Gray Star]", "F", "R", "U", "R'", "U'", "F'",
+        "[Step 5: Star Edges]", "R", "U", "R'", "U", "R", "U2'", "R'", "U",
+        "[Step 6: Corners]", "L'", "U2", "R", "U2'", "L", "U2", "R'", "U2'",
+        "[Step 7: Twist]", "R'", "DR'", "R", "DR"
+      ];
+    }
+
+    document.getElementById("generatePlan").addEventListener("click", () => {
+      stopPlay();
+      moveQueue = solveMegaminxState(state);
+      moveIndex = 0;
+      renderMoves();
+      setStatus("Generated beginner-method move plan. Step through or Auto-Play below.", "ok");
+    });
+    document.getElementById("prevMove").addEventListener("click", () => { stopPlay(); moveIndex = Math.max(0, moveIndex - 1); renderMoves(); });
+    document.getElementById("nextMove").addEventListener("click", () => { stopPlay(); moveIndex = Math.min(Math.max(0, moveQueue.length - 1), moveIndex + 1); renderMoves(); });
+    document.getElementById("playToggle").addEventListener("click", () => {
+      if (playTimer) { stopPlay(); return; }
+      if (!moveQueue.length) moveQueue = solveMegaminxState(state);
+      document.getElementById("playToggle").textContent = "Pause";
+      playTimer = setInterval(() => {
+        if (moveIndex < moveQueue.length - 1) { moveIndex++; renderMoves(); }
+        else stopPlay();
+      }, 900);
+    });
+    document.getElementById("clearPlan").addEventListener("click", () => { stopPlay(); moveQueue = []; moveIndex = 0; renderMoves(); });
+
+    renderPalette();
+    renderFaces();
+    renderMoves();
+  </script>
+</body>
+</html>
